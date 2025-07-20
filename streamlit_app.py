@@ -19,7 +19,52 @@ model = load_model()
 
 # --- Preprocess Drawn Image to MNIST Format ---
 def preprocess_canvas_image(image_data_rgba):
-    # Convert RGBA to grayscale
+    # Convert NumpyArray to PIL Image and RGBA to grayscale
+    img_pil = Image.fromarray(image_data_rgba.astype("uint8"), mode="RGBA").convert("L")
+
+    # Convert to NumPy and invert (MNIST is white digit on black)
+    img_array = np.array(img_pil)
+    img_array = 255 - img_array
+
+    # Threshold to remove soft edges
+    _, img_thresh = cv2.threshold(img_array, 100, 255, cv2.THRESH_BINARY)
+
+    # Get bounding box of the digit
+    coords = cv2.findNonZero(img_thresh) # Non zero pixels represents the drawn digit
+    if coords is None:
+        return np.zeros((1, 28, 28, 1))  # Empty fallback if nothing drawn
+
+    x, y, w, h = cv2.boundingRect(coords)
+    digit = img_thresh[y:y+h, x:x+w] # cropping image to remove empty space around the digit
+
+    # applying a slight blur to improve digit shape
+    digit = cv2.GaussianBlur(digit, (3, 3), 0)
+
+    # Centering the digit in a square canvas
+
+    # Determine the size of the square canvas, since digit must be fit into size 
+    size = max(w, h)
+    # Create a square canvas of the required size initialized with zeros (black) to match MNIST format
+    padded = np.zeros((size, size), dtype=np.uint8)
+    # Space need to be padded around the digit (leave) to center it
+    x_offset = (size - w) // 2 # Left padding
+    y_offset = (size - h) // 2 # Top padding
+    # Right and bottom padding will be automatically handled by the numpy slicing
+    # Digit is pasted onto the padded canvas
+    padded[y_offset:y_offset+h, x_offset:x_offset+w] = digit
+
+    # Resize to 20x20 and paste onto 28x28 canvas (mnist size)
+    digit_resized = cv2.resize(padded, (20, 20), interpolation=cv2.INTER_AREA)
+    canvas = np.zeros((28, 28), dtype=np.uint8)
+    canvas[4:24, 4:24] = digit_resized
+
+    # Normalize to 0–1 and reshape
+    canvas = np.clip(canvas, 0, 255).astype("float32") / 255.0
+    return canvas.reshape(1, 28, 28, 1)
+
+
+def preprocess_canvas_image1(image_data_rgba):
+    # Convert NumpyArray to PIL Image and RGBA to grayscale
     img_pil = Image.fromarray(image_data_rgba.astype("uint8"), mode="RGBA").convert("L")
 
     # Convert to NumPy and invert (MNIST is white digit on black)
@@ -35,26 +80,17 @@ def preprocess_canvas_image(image_data_rgba):
         return np.zeros((1, 28, 28, 1))  # Empty fallback if nothing drawn
 
     x, y, w, h = cv2.boundingRect(coords)
-    digit = img_thresh[y:y+h, x:x+w]
+    digit = img_thresh[y:y+h, x:x+w]  # Cropping image to remove empty space around the digit
 
-    # applying a slight blur to improve digit shape
+    # Apply slight blur to improve digit shape
     digit = cv2.GaussianBlur(digit, (3, 3), 0)
 
-    # Pad digit to square (preserve aspect ratio)
-    size = max(w, h)
-    padded = np.zeros((size, size), dtype=np.uint8)
-    x_offset = (size - w) // 2
-    y_offset = (size - h) // 2
-    padded[y_offset:y_offset+h, x_offset:x_offset+w] = digit
-
-    # Resize to 20x20 and paste onto 28x28 canvas
-    digit_resized = cv2.resize(padded, (20, 20), interpolation=cv2.INTER_AREA)
-    canvas = np.zeros((28, 28), dtype=np.uint8)
-    canvas[4:24, 4:24] = digit_resized
+    # Directly resize to 28x28 without padding
+    digit_resized = cv2.resize(digit, (28, 28), interpolation=cv2.INTER_AREA)
 
     # Normalize to 0–1 and reshape
-    canvas = np.clip(canvas, 0, 255).astype("float32") / 255.0
-    return canvas.reshape(1, 28, 28, 1)
+    digit_resized = np.clip(digit_resized, 0, 255).astype("float32") / 255.0
+    return digit_resized.reshape(1, 28, 28, 1)
 
 # --- UI Header ---
 st.title("MNIST Digit Recognition App")
@@ -65,6 +101,7 @@ canvas_result = st_canvas(
     stroke_width=20,
     stroke_color="#000000",       # Black digit
     background_color="#FFFFFF",   # White background
+    # Black digits on white background is more intuitive for users than white digits on black background
     height=200,
     width=200,
     drawing_mode="freedraw",

@@ -1,3 +1,17 @@
+**Imports**
+*PIL import Image:* 
+The Pillow (PIL) library is used for image processing tasks, such as converting image formats and resizing.
+
+*cv2:* 
+OpenCV is used for advanced image processing operations like thresholding, finding contours, blurring, and resizing.
+
+*Keras*
+Used to load the model
+
+*Pandas*
+Used for bar chart of all the probabilities
+
+
 **Canvas**
 *Drawing Modes*
 1.  freedraw (required here)
@@ -26,4 +40,5 @@ Foreground: White digit (pixel ~255)
 Background: Black (pixel ~0)
 Pixel values: Normalized to [0, 1]
 Shape for model input: (1, 28, 28, 1) (for TensorFlow models)
+Orientation: Centered
 
